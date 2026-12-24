@@ -1,1 +1,355 @@
-Oi
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IFSC • LabFísica — Jogos Interativos de Física</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div id="app">
+    <!-- Top HUD (IFSC Institutional Header) -->
+    <header class="topbar">
+      <div class="brand" id="btn-home" title="Voltar ao Mapa de Jogos">
+        <svg class="ifsc-logo" viewBox="0 0 36 46" width="34" height="44" aria-label="Logo IFSC">
+          <circle cx="6.5" cy="6.5" r="5.2" fill="#CD191E"/>
+          <rect x="13.5" y="1.5" width="9.5" height="9.5" rx="2.2" fill="#2F9E41"/>
+          <rect x="25" y="1.5" width="9.5" height="9.5" rx="2.2" fill="#2F9E41"/>
+          <rect x="2" y="13" width="9.5" height="9.5" rx="2.2" fill="#2F9E41"/>
+          <rect x="13.5" y="13" width="9.5" height="9.5" rx="2.2" fill="#2F9E41"/>
+          <rect x="2" y="24.5" width="9.5" height="9.5" rx="2.2" fill="#2F9E41"/>
+          <rect x="13.5" y="24.5" width="9.5" height="9.5" rx="2.2" fill="#2F9E41"/>
+          <rect x="25" y="24.5" width="9.5" height="9.5" rx="2.2" fill="#2F9E41"/>
+          <rect x="2" y="36" width="9.5" height="9.5" rx="2.2" fill="#2F9E41"/>
+          <rect x="13.5" y="36" width="9.5" height="9.5" rx="2.2" fill="#2F9E41"/>
+        </svg>
+        <div>
+          <div class="brand-title" id="brand-title">IFSC <span class="brand-sep">•</span> LabFísica</div>
+          <div class="brand-sub" id="brand-sub">Instituto Federal de Santa Catarina • Física — Prof. Ezequiel Melo</div>
+        </div>
+      </div>
+
+      <div class="hud-center" id="hud-level-info" style="display:none;">
+        <span class="badge-module" id="hud-module">F2</span>
+        <span class="hud-level-title" id="hud-title">Jogo 1</span>
+      </div>
+
+      <div class="hud-actions">
+        <div class="score-pill" title="Pontuação Oficial (1ª tentativa de cada jogo do roteiro)">
+          <span>🏆</span>
+          <span id="hud-stars">0/30</span>
+          <span class="divider">|</span>
+          <span id="hud-score">0 pts</span>
+        </div>
+        <button class="icon-btn icon-btn-accent" id="btn-podium" title="Ver Pódio da Turma">🥇 Pódio</button>
+        <button class="icon-btn" id="btn-report" title="Ver Meu Boletim Diagnóstico">📊 Boletim</button>
+        <button class="icon-btn" id="btn-formulas" title="Caderno de Fórmulas">📘 Fórmulas</button>
+        <button class="icon-btn" id="btn-map" title="Mapa do Roteiro">🗺️ Roteiro</button>
+        <button class="icon-btn" id="btn-sound" title="Ligar/Desligar Som">🔊</button>
+        <button class="icon-btn" id="btn-logout" title="Trocar Conta / Sair" style="display:none;">🚪 Sair</button>
+      </div>
+    </header>
+
+    <!-- LOGIN OVERLAY (ativado quando conectado à Planilha/GAS) -->
+    <section id="view-login" class="view">
+      <div class="login-card">
+        <div class="ifsc-pill">ACESSO AO ROTEIRO INTERATIVO • IFSC</div>
+        <h1 id="login-title">LabFísica IFSC</h1>
+        <p id="login-subtitle">Entre com seu e-mail para carregar os jogos liberados pelo professor e registrar sua pontuação oficial no pódio.</p>
+        <div id="login-window-info" class="window-banner" style="display:none;"></div>
+
+        <!-- Botão Google OAuth (exibido se MODO_LOGIN for GOOGLE_OAUTH ou AMBOS) -->
+        <div id="login-google-box" class="login-section" style="display:none;">
+          <div class="login-section-label">Opção rápida — Conta Google</div>
+          <div id="google-btn-wrap" class="google-btn-wrap"></div>
+          <div class="ctrl-group" style="margin-top:10px;text-align:left;">
+            <label class="field-lbl" for="login-turma-google">Turma (opcional antes de clicar no Google)</label>
+            <input type="text" id="login-turma-google" class="text-input" placeholder="Ex: MQ1, MM2, F2...">
+          </div>
+        </div>
+
+        <div id="login-divider" class="login-divider" style="display:none;"><span>ou entre com código por e-mail</span></div>
+
+        <!-- Login via PIN por E-mail (GAS MailApp — zero Google Cloud!) ou Modo Livre -->
+        <div id="login-email-box" class="login-section">
+          <div class="login-form-grid">
+            <div>
+              <label class="field-lbl" for="login-email">E-mail <span id="login-domain-hint"></span></label>
+              <input type="email" id="login-email" class="text-input" placeholder="seu.nome@aluno.ifsc.edu.br">
+            </div>
+            <div>
+              <label class="field-lbl" for="login-nome">Nome completo</label>
+              <input type="text" id="login-nome" class="text-input" placeholder="Seu nome para o pódio">
+            </div>
+            <div>
+              <label class="field-lbl" for="login-turma">Turma</label>
+              <input type="text" id="login-turma" class="text-input" placeholder="Ex: MQ1">
+            </div>
+          </div>
+
+          <div id="step-send-pin" style="margin-top:14px;">
+            <button class="btn btn-primary btn-block" id="btn-send-pin">📧 Enviar Código de Acesso no E-mail</button>
+            <button class="btn btn-primary btn-block" id="btn-login-livre" style="display:none;">▶️ Entrar no Roteiro</button>
+          </div>
+
+          <div id="step-verify-pin" style="display:none;margin-top:14px;">
+            <label class="field-lbl" for="login-pin">Digite o código de 6 dígitos enviado para seu e-mail:</label>
+            <div class="btn-row" style="margin-top:6px;">
+              <input type="text" id="login-pin" class="text-input pin-input" placeholder="000000" maxlength="6" inputmode="numeric">
+              <button class="btn btn-primary" id="btn-verify-pin">✅ Entrar</button>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="btn-resend-pin" style="margin-top:8px;">↺ Reenviar / Trocar e-mail</button>
+          </div>
+        </div>
+
+        <div id="login-feedback" class="feedback info" style="display:none;margin-top:14px;"></div>
+      </div>
+    </section>
+
+    <!-- Main Content Area -->
+    <main id="main-view">
+      <!-- MAP / ROTEIRO VIEW -->
+      <section id="view-map" class="view active">
+        <!-- Aviso se estiver em modo local sem URL_GAS -->
+        <div id="offline-banner" class="offline-banner" style="display:none;">
+          <span>🔌 <strong>Modo Local / Demonstração:</strong> Ainda não há uma URL do Google Apps Script configurada em <code>config.js</code> (ou <code>?gas=...</code>). Os 10 jogos padrão estão disponíveis localmente.</span>
+          <button class="btn btn-ghost btn-sm" id="btn-connect-gas">⚙️ Conectar Planilha</button>
+        </div>
+
+        <!-- Status da Janela de Tempo -->
+        <div id="window-banner" class="window-banner" style="display:none;"></div>
+
+        <div class="map-hero">
+          <div class="ifsc-pill" id="hero-pill">INSTITUTO FEDERAL DE SANTA CATARINA • ROTEIRO DIDÁTICO INTERATIVO</div>
+          <h1 id="hero-title">Laboratório de Física Interativa</h1>
+          <p id="hero-desc">Resolva os desafios do roteiro. Os valores numéricos são sorteados individualmente e <strong>somente a sua 1ª conclusão oficial</strong> conta para o pódio!</p>
+
+          <!-- Identificação do Usuário -->
+          <div class="student-bar" id="student-bar-local">
+            <div class="student-field">
+              <label for="input-student-name">👤 Nome do(a) Aluno(a)</label>
+              <input type="text" id="input-student-name" placeholder="Digite seu nome completo..." maxlength="60">
+            </div>
+            <div class="student-field student-field-sm">
+              <label for="input-student-class">🏫 Turma</label>
+              <input type="text" id="input-student-class" placeholder="Ex: MQ1 / MM2" maxlength="20">
+            </div>
+            <div class="session-badge" id="session-code-badge" title="Série sorteada nesta abertura">
+              🎲 Série #<span id="session-code">----</span>
+            </div>
+          </div>
+
+          <div class="user-logged-bar" id="user-logged-bar" style="display:none;">
+            <span id="logged-user-text"></span>
+            <span class="session-badge">🎲 Série #<span id="session-code-online">----</span></span>
+          </div>
+
+          <div class="map-controls">
+            <button class="btn btn-primary" id="btn-continue">▶️ Continuar Roteiro</button>
+            <button class="btn btn-outline" id="btn-open-podium-hero">🥇 Ver Pódio</button>
+            <button class="btn btn-ghost" id="btn-open-report-hero">📊 Meu Boletim</button>
+            <label class="toggle-unlock" id="wrap-free-mode" title="Permite acessar qualquer jogo fora de ordem">
+              <input type="checkbox" id="chk-free-mode" checked>
+              <span>Modo Livre (qualquer ordem)</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="waiting-window-box" class="waiting-box" style="display:none;">
+          <h2>⏳ Este roteiro ainda não abriu!</h2>
+          <p id="waiting-window-msg"></p>
+        </div>
+
+        <div id="modules-container" class="modules-container"></div>
+      </section>
+
+      <!-- LEVEL VIEW -->
+      <section id="view-level" class="view">
+        <div id="practice-banner" class="practice-banner" style="display:none;">
+          <span id="practice-banner-text">🧪 <strong>Modo Treino:</strong> Sua pontuação oficial já foi registrada e não será alterada.</span>
+        </div>
+
+        <div class="level-layout">
+          <div class="stage-card">
+            <div class="stage-header">
+              <div class="stage-mission" id="level-mission">Missão</div>
+              <div class="stage-pills" id="level-stats"></div>
+            </div>
+            <div class="stage-body" id="stage-body">
+              <canvas id="sim-canvas" width="760" height="440"></canvas>
+              <div id="stage-overlay"></div>
+            </div>
+          </div>
+
+          <aside class="panel-card">
+            <div class="panel-section" id="panel-briefing">
+              <h3>📋 Dados do Experimento</h3>
+              <div id="level-data" class="data-grid"></div>
+            </div>
+
+            <div class="panel-section" id="panel-controls">
+              <h3>🎛️ Controles</h3>
+              <div id="level-controls"></div>
+            </div>
+
+            <div class="panel-section panel-feedback" id="panel-feedback" style="display:none;">
+              <div id="feedback-box"></div>
+            </div>
+
+            <div class="panel-footer">
+              <button class="btn btn-ghost btn-sm" id="btn-hint" title="Usar dica fica registrado no boletim">💡 Dica</button>
+              <button class="btn btn-ghost btn-sm" id="btn-restart-level">↺ Reiniciar (novos dados)</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <!-- Formula Drawer Modal -->
+    <div id="modal-formulas" class="modal-backdrop" style="display:none;">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <h2>📘 Caderno de Fórmulas — Física IFSC</h2>
+          <button class="icon-btn" id="btn-close-formulas">✕</button>
+        </div>
+        <div class="modal-body formulas-grid">
+          <div class="formula-group">
+            <h4>💧 Hidrostática</h4>
+            <ul>
+              <li><strong>Densidade:</strong> <code>ρ = m / V</code> &nbsp;(água: 1 g/mL = 1000 kg/m³)</li>
+              <li><strong>Pressão:</strong> <code>p = F / A</code> &nbsp;(1 Pa = 1 N/m²)</li>
+              <li><strong>Pressão Hidrostática:</strong> <code>p = ρ · g · h</code> &nbsp;(g = 10 m/s²)</li>
+              <li><strong>Pascal / Macaco:</strong> <code>Fₑ / Aₑ = Fₛ / Aₛ</code> e <code>Aₑ · dₑ = Aₛ · dₛ</code></li>
+              <li><strong>Empuxo:</strong> <code>E = ρ_fluido · V_sub · g</code></li>
+              <li><strong>Peso Aparente:</strong> <code>P_ap = P − E</code></li>
+            </ul>
+          </div>
+          <div class="formula-group">
+            <h4>🌊 Hidrodinâmica</h4>
+            <ul>
+              <li><strong>Vazão:</strong> <code>R = ΔV / Δt = A · v</code></li>
+              <li><strong>Continuidade:</strong> <code>A₁ · v₁ = A₂ · v₂</code></li>
+              <li><strong>Bernoulli:</strong> <code>p₁ + ρgy₁ + ½ρv₁² = p₂ + ρgy₂ + ½ρv₂²</code></li>
+              <li><em>Onde a velocidade é maior, a pressão é menor!</em></li>
+            </ul>
+          </div>
+          <div class="formula-group">
+            <h4>🌡️ Termologia</h4>
+            <ul>
+              <li><strong>Celsius ↔ Kelvin:</strong> <code>T_K = T_C + 273</code></li>
+              <li><strong>Celsius ↔ Fahrenheit:</strong> <code>T_C / 5 = (T_F − 32) / 9</code></li>
+              <li><strong>Kelvin ↔ Fahrenheit:</strong> <code>(T_K − 273) / 5 = (T_F − 32) / 9</code></li>
+            </ul>
+          </div>
+          <div class="formula-group">
+            <h4>🔥 Dilatação Térmica</h4>
+            <ul>
+              <li><strong>Linear:</strong> <code>ΔL = α · L₀ · ΔT</code></li>
+              <li><strong>Superficial / Volumétrica:</strong> <code>β = 2α</code> e <code>γ = 3α</code></li>
+              <li><strong>Orifício:</strong> Um furo dilata como se fosse feito do mesmo material da chapa!</li>
+              <li><strong>Aparente:</strong> <code>ΔV_ap = V₀ · ΔT · (γ_líq − γ_frasco)</code></li>
+              <li><strong>Anômala da Água:</strong> Densidade máxima ocorre a <code>4 °C</code>.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Podium Modal -->
+    <div id="modal-podium" class="modal-backdrop" style="display:none;">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <h2>🏆 Pódio Oficial do Roteiro</h2>
+          <button class="icon-btn" id="btn-close-podium">✕</button>
+        </div>
+        <div class="modal-body">
+          <div id="podium-subtitle" style="font-size:0.86rem;color:var(--text-muted);margin-bottom:14px;"></div>
+          <div id="podium-top3" class="podium-top3"></div>
+          <div class="report-table-wrap">
+            <table class="report-table">
+              <thead>
+                <tr>
+                  <th>Pos.</th>
+                  <th>Competidor</th>
+                  <th>Turma</th>
+                  <th>Pontos Oficiais</th>
+                  <th>Jogos</th>
+                  <th>Estrelas</th>
+                  <th>Dicas</th>
+                  <th>Tempo</th>
+                </tr>
+              </thead>
+              <tbody id="podium-tbody"></tbody>
+            </table>
+          </div>
+          <div class="report-footer-actions">
+            <button class="btn btn-ghost btn-sm" id="btn-refresh-podium">🔄 Atualizar Pódio</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Diagnostic Report Modal -->
+    <div id="modal-report" class="modal-backdrop" style="display:none;">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <h2>📊 Meu Boletim Diagnóstico — IFSC Física</h2>
+          <button class="icon-btn" id="btn-close-report">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="report-header-box" id="report-header-box"></div>
+          <div class="report-table-wrap">
+            <table class="report-table">
+              <thead>
+                <tr>
+                  <th>Nº</th>
+                  <th>Jogo</th>
+                  <th>Nota Oficial (1ª vez)</th>
+                  <th>Estrelas</th>
+                  <th>Dica?</th>
+                  <th>Tempo</th>
+                </tr>
+              </thead>
+              <tbody id="report-tbody"></tbody>
+            </table>
+          </div>
+          <div class="report-footer-actions">
+            <button class="btn btn-primary" id="btn-copy-report">📋 Copiar Resumo p/ Professor</button>
+            <button class="btn btn-ghost btn-sm" id="btn-reset-progress">🔄 Zerar Dados Locais</button>
+          </div>
+          <div id="copy-status" class="copy-status"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Victory Modal -->
+    <div id="modal-victory" class="modal-backdrop" style="display:none;">
+      <div class="modal-card modal-victory">
+        <div class="victory-mode-tag" id="victory-mode-tag">✅ PONTUAÇÃO OFICIAL REGISTRADA</div>
+        <div class="victory-stars" id="victory-stars">⭐⭐⭐</div>
+        <h2 id="victory-title">Tarefa Cumprida!</h2>
+        <div class="victory-score" id="victory-score">100 pts</div>
+        <div id="victory-sync-status" class="sync-status"></div>
+        <p class="victory-summary" id="victory-summary"></p>
+        <div class="victory-concept" id="victory-concept"></div>
+        <div class="victory-actions">
+          <button class="btn btn-ghost" id="btn-victory-replay">↺ Treinar Novamente</button>
+          <button class="btn btn-ghost" id="btn-victory-map">🗺️ Roteiro</button>
+          <button class="btn btn-primary" id="btn-victory-next">Próximo Jogo ➡️</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="config.js"></script>
+  <script src="fallback-games.js"></script>
+  <script src="engine.js"></script>
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      GameEngine.init();
+    });
+  </script>
+</body>
+</html>
