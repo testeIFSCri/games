@@ -53,7 +53,7 @@ const GameEngine = (() => {
   let podiumData = [];
 
   let activeGames = []; // compiled level objects from GAS or fallback
-  let store = { studentName: '', studentClass: '', levels: {} }; // levels keyed by numJogo
+  let store = { studentName: '', studentClass: '', levels: {}, skipped: {} }; // levels & skipped keyed by numJogo
   let freeMode = true;
   let currentLevel = null;
   let currentLevelState = null;
@@ -166,9 +166,9 @@ const GameEngine = (() => {
       const raw = localStorage.getItem(STORAGE_LOCAL_KEY);
       if (raw) {
         const p = JSON.parse(raw);
-        store = { studentName: p.studentName || '', studentClass: p.studentClass || '', levels: p.levels || {} };
+        store = { studentName: p.studentName || '', studentClass: p.studentClass || '', levels: p.levels || {}, skipped: p.skipped || {} };
       }
-    } catch { store = { studentName: '', studentClass: '', levels: {} }; }
+    } catch { store = { studentName: '', studentClass: '', levels: {}, skipped: {} }; }
   }
   function saveLocalStore() {
     if (isOnline) return;
@@ -307,7 +307,8 @@ const GameEngine = (() => {
     store = {
       studentName: loggedUser.nome || '',
       studentClass: loggedUser.turma || '',
-      levels: data.notasOficiais || {}
+      levels: data.notasOficiais || {},
+      skipped: (store && store.skipped) || {}
     };
 
     loadGamesFromEntries(data.jogos || []);
@@ -380,7 +381,24 @@ const GameEngine = (() => {
   function isUnlocked(idx) {
     if (freeMode || idx === 0) return true;
     const prev = activeGames[idx - 1];
-    return !!(prev && store.levels[prev.num] && store.levels[prev.num].completed);
+    if (!prev) return true;
+    const donePrev = !!(store.levels[prev.num] && store.levels[prev.num].completed);
+    const skippedPrev = !!(store.skipped && store.skipped[prev.num]);
+    return donePrev || skippedPrev;
+  }
+
+  function getPendingGames() {
+    const seen = new Set();
+    const list = [];
+    activeGames.forEach((lvl, idx) => {
+      if (seen.has(lvl.num)) return;
+      seen.add(lvl.num);
+      const p = store.levels[lvl.num];
+      if (!p || !p.completed) {
+        list.push({ lvl, idx, skipped: !!(store.skipped && store.skipped[lvl.num]) });
+      }
+    });
+    return list;
   }
 
   function renderMap() {
@@ -403,12 +421,13 @@ const GameEngine = (() => {
     activeGames.forEach((lvl, idx) => {
       const unlocked = isUnlocked(idx);
       const p = store.levels[lvl.num] || {};
+      const wasSkipped = !p.completed && !!(store.skipped && store.skipped[lvl.num]);
       const starsHtml = p.completed
         ? '⭐'.repeat(p.stars || 0) + '☆'.repeat(3 - (p.stars || 0))
-        : '☆☆☆';
+        : (wasSkipped ? '⏭️ Pulado' : '☆☆☆');
 
       const card = document.createElement('div');
-      card.className = `level-card ${p.completed ? 'completed' : ''} ${unlocked ? '' : 'locked'}`;
+      card.className = `level-card ${p.completed ? 'completed' : (wasSkipped ? 'skipped' : '')} ${unlocked ? '' : 'locked'}`;
       card.innerHTML = `
         <div class="level-card-top">
           <span class="level-num">Etapa ${idx + 1} • Jogo #${lvl.num}</span>
@@ -423,7 +442,7 @@ const GameEngine = (() => {
         <p>${escapeHtml(lvl.shortDesc)}</p>
         <div class="level-card-footer">
           <span class="stars-display">${unlocked ? starsHtml : '🔒 Conclua o anterior'}</span>
-          <span>${p.completed ? `✅ ${p.score}/${lvl.maxScore} pts` : (unlocked ? 'Jogar →' : '')}</span>
+          <span>${p.completed ? `✅ ${p.score}/${lvl.maxScore} pts` : (wasSkipped ? 'Fazer agora →' : (unlocked ? 'Jogar →' : ''))}</span>
         </div>
       `;
       if (unlocked) {
@@ -448,6 +467,7 @@ const GameEngine = (() => {
     document.getElementById('view-map').classList.add('active');
     document.getElementById('hud-level-info').style.display = 'none';
     document.getElementById('modal-victory').style.display = 'none';
+    document.getElementById('modal-finish-route').style.display = 'none';
     window.scrollTo(0, 0);
     renderMap();
     updateHUD();
@@ -470,7 +490,13 @@ const GameEngine = (() => {
     document.getElementById('view-map').classList.remove('active');
     document.getElementById('view-level').classList.add('active');
     document.getElementById('modal-victory').style.display = 'none';
+    document.getElementById('modal-finish-route').style.display = 'none';
     window.scrollTo(0, 0);
+
+    const skipBtn = document.getElementById('btn-skip-level');
+    if (skipBtn) {
+      skipBtn.textContent = (idx + 1 < activeGames.length) ? '⏭️ Pular' : '⏭️ Pular (fim)';
+    }
 
     const prev = store.levels[lvl.num];
     const isClosed = isOnline && janela.status === 'ENCERRADO' && !(loggedUser && loggedUser.ehProfessor);
@@ -568,6 +594,9 @@ const GameEngine = (() => {
         timeSec,
         details: details || ''
       };
+      if (store.skipped && store.skipped[currentLevel.num]) {
+        delete store.skipped[currentLevel.num];
+      }
       saveLocalStore();
       updateHUD();
     }
@@ -599,11 +628,30 @@ const GameEngine = (() => {
 
     const nextIdx = currentLevel._activeIdx + 1;
     const nextBtn = document.getElementById('btn-victory-next');
-    if (nextIdx < activeGames.length) {
-      nextBtn.style.display = 'inline-flex';
+    const pendingNow = getPendingGames();
+    const nextPendingAfter = pendingNow.find(it => it.idx > currentLevel._activeIdx);
+    const nextImmediatePending = nextIdx < activeGames.length && !(store.levels[activeGames[nextIdx].num] && store.levels[activeGames[nextIdx].num].completed);
+    nextBtn.style.display = 'inline-flex';
+    if (pendingNow.length === 0) {
+      nextBtn.textContent = '🎉 Concluir Roteiro';
+      nextBtn.onclick = () => {
+        SoundFX.click();
+        document.getElementById('modal-victory').style.display = 'none';
+        openFinishRouteModal(false);
+      };
+    } else if (nextImmediatePending) {
+      nextBtn.textContent = 'Próximo Jogo ➡️';
       nextBtn.onclick = () => { SoundFX.click(); startLevelByIndex(nextIdx); };
+    } else if (nextPendingAfter) {
+      nextBtn.textContent = `Próximo Pendente (Etapa ${nextPendingAfter.idx + 1}) ➡️`;
+      nextBtn.onclick = () => { SoundFX.click(); startLevelByIndex(nextPendingAfter.idx); };
     } else {
-      nextBtn.style.display = 'none';
+      nextBtn.textContent = `🏁 Finalizar Roteiro (${pendingNow.length} pendente${pendingNow.length > 1 ? 's' : ''})`;
+      nextBtn.onclick = () => {
+        SoundFX.click();
+        document.getElementById('modal-victory').style.display = 'none';
+        openFinishRouteModal(false);
+      };
     }
 
     document.getElementById('modal-victory').style.display = 'flex';
@@ -635,6 +683,112 @@ const GameEngine = (() => {
         syncEl.textContent = '⚠️ Não foi possível sincronizar com a planilha: ' + err.message;
       }
     }
+  }
+
+  // ==========================================================================
+  // PULAR JOGO & ENCERRAMENTO DO ROTEIRO (COM REVISÃO DE PENDENTES)
+  // ==========================================================================
+  function skipCurrentLevel() {
+    if (!currentLevel) return;
+    const lvl = currentLevel;
+    const isDone = !!(store.levels[lvl.num] && store.levels[lvl.num].completed);
+    if (!isDone) {
+      if (!store.skipped) store.skipped = {};
+      store.skipped[lvl.num] = true;
+      saveLocalStore();
+    }
+    const nextIdx = lvl._activeIdx + 1;
+    const nextUnfinished = activeGames.findIndex((g, i) => i >= nextIdx && !(store.levels[g.num] && store.levels[g.num].completed));
+    if (nextUnfinished >= 0) {
+      startLevelByIndex(nextUnfinished);
+    } else {
+      openFinishRouteModal(false);
+    }
+  }
+
+  function openFinishRouteModal(confirmedFinish = false) {
+    const t = getTotals();
+    const pending = getPendingGames();
+    const modal = document.getElementById('modal-finish-route');
+    const titleEl = document.getElementById('finish-route-title');
+    const sumEl = document.getElementById('finish-route-summary');
+    const pendSec = document.getElementById('finish-pending-section');
+    const pendIntro = document.getElementById('finish-pending-intro');
+    const pendList = document.getElementById('finish-pending-list');
+    const confMsg = document.getElementById('finish-confirmed-msg');
+    const actionsEl = document.getElementById('finish-route-actions');
+
+    sumEl.innerHTML = `
+      <div>
+        <div style="font-weight:800;font-size:1rem;color:var(--ifsc-green-deep);">
+          ${pending.length === 0 ? '🎉 Todos os jogos concluídos!' : `📋 Progresso: ${t.completedCount} de ${t.totalLevels} jogos concluídos`}
+        </div>
+        <div style="font-size:0.82rem;color:var(--text-muted);">
+          Estrelas oficiais: ⭐ ${t.stars}/${t.maxStars}${pending.length > 0 ? ` • Faltam ${pending.length} jogo(s)` : ''}
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:1.3rem;font-weight:800;color:var(--ifsc-green-deep);">${t.score} / ${t.maxScore} pts</div>
+        <div style="font-size:0.76rem;color:var(--text-muted);font-weight:700;">Pontuação oficial atual</div>
+      </div>
+    `;
+
+    if (pending.length > 0 && !confirmedFinish) {
+      titleEl.textContent = '🏁 Fim do Roteiro — Faltaram alguns jogos!';
+      pendSec.style.display = 'block';
+      confMsg.style.display = 'none';
+      pendIntro.innerHTML = `Você chegou ao final do roteiro, mas deixou <strong>${pending.length} jogo${pending.length > 1 ? 's' : ''}</strong> sem concluir. Deseja fazer agora para aumentar sua pontuação ou <strong>concluir assim mesmo</strong>?`;
+
+      pendList.innerHTML = pending.map(item => `
+        <div class="pending-item">
+          <div class="pending-item-info">
+            <span class="pending-item-title">${item.lvl.icon} Etapa ${item.idx + 1} • Jogo #${item.lvl.num}: ${escapeHtml(item.lvl.title)}</span>
+            <span class="pending-item-meta">${item.skipped ? '⏭️ Pulado' : '⏳ Não iniciado'} • 🏆 vale até ${item.lvl.maxScore} pts • ${escapeHtml(item.lvl.diffLabel)}</span>
+          </div>
+          <button class="btn btn-primary btn-sm" data-play-idx="${item.idx}">▶️ Fazer</button>
+        </div>
+      `).join('');
+
+      pendList.querySelectorAll('[data-play-idx]').forEach(btn => {
+        btn.onclick = () => {
+          SoundFX.click();
+          modal.style.display = 'none';
+          startLevelByIndex(Number(btn.getAttribute('data-play-idx')));
+        };
+      });
+
+      actionsEl.innerHTML = `
+        <button class="btn btn-ghost" id="btn-finish-anyway">✅ Concluir assim mesmo</button>
+        <button class="btn btn-primary" id="btn-finish-do-first">▶️ Fazer o 1º pendente</button>
+      `;
+      document.getElementById('btn-finish-do-first').onclick = () => {
+        SoundFX.click();
+        modal.style.display = 'none';
+        startLevelByIndex(pending[0].idx);
+      };
+      document.getElementById('btn-finish-anyway').onclick = () => {
+        SoundFX.click();
+        openFinishRouteModal(true);
+      };
+    } else {
+      titleEl.textContent = pending.length === 0 ? '🎉 Roteiro 100% Concluído!' : '✅ Roteiro Encerrado';
+      pendSec.style.display = 'none';
+      confMsg.style.display = 'block';
+      confMsg.innerHTML = pending.length === 0
+        ? `🏆 Parabéns! Você completou todos os <strong>${t.totalLevels} jogos</strong> deste roteiro com <strong>${t.score}/${t.maxScore} pontos oficiais</strong>.${isOnline ? ' Tudo já está salvo na planilha do professor!' : ''}`
+        : `✅ Roteiro encerrado com <strong>${t.completedCount} de ${t.totalLevels} jogos concluídos</strong> e <strong>${t.score}/${t.maxScore} pontos oficiais</strong>.${isOnline ? ' Suas notas já estão registradas no pódio!' : ''} Se quiser, você ainda pode voltar ao mapa e tentar os ${pending.length} pendente(s) enquanto o prazo estiver aberto.`;
+
+      actionsEl.innerHTML = `
+        <button class="btn btn-ghost" id="btn-finish-go-map">🗺️ Voltar ao Roteiro</button>
+        <button class="btn btn-outline" id="btn-finish-go-report">📊 Meu Boletim</button>
+        <button class="btn btn-primary" id="btn-finish-go-podium">🏆 Ver Pódio Oficial</button>
+      `;
+      document.getElementById('btn-finish-go-map').onclick = () => { SoundFX.click(); showMap(); };
+      document.getElementById('btn-finish-go-report').onclick = () => { SoundFX.click(); modal.style.display = 'none'; showMap(); openReportModal(); };
+      document.getElementById('btn-finish-go-podium').onclick = () => { SoundFX.click(); modal.style.display = 'none'; showMap(); openPodiumModal(true); };
+    }
+
+    modal.style.display = 'flex';
   }
 
   // ==========================================================================
@@ -924,6 +1078,9 @@ const GameEngine = (() => {
     document.getElementById('btn-victory-map').onclick = () => { SoundFX.click(); showMap(); };
     document.getElementById('btn-victory-replay').onclick = () => { SoundFX.click(); if (currentLevel) startLevelByIndex(currentLevel._activeIdx); };
     document.getElementById('btn-restart-level').onclick = () => { SoundFX.click(); if (currentLevel) startLevelByIndex(currentLevel._activeIdx); };
+    document.getElementById('btn-skip-level').onclick = () => { SoundFX.click(); skipCurrentLevel(); };
+    document.getElementById('btn-close-finish-route').onclick = () => { document.getElementById('modal-finish-route').style.display = 'none'; };
+    document.getElementById('modal-finish-route').addEventListener('click', e => { if (e.target.id === 'modal-finish-route') e.target.style.display = 'none'; });
     document.getElementById('btn-logout').onclick = () => { SoundFX.click(); logout(); };
 
     document.getElementById('btn-hint').onclick = () => {
@@ -960,12 +1117,13 @@ const GameEngine = (() => {
     document.getElementById('chk-free-mode').addEventListener('change', e => { freeMode = e.target.checked; renderMap(); });
     document.getElementById('btn-continue').onclick = () => {
       SoundFX.click();
-      const idx = activeGames.findIndex(g => !(store.levels[g.num] && store.levels[g.num].completed));
+      let idx = activeGames.findIndex(g => !(store.levels[g.num] && store.levels[g.num].completed) && !(store.skipped && store.skipped[g.num]));
+      if (idx < 0) idx = activeGames.findIndex(g => !(store.levels[g.num] && store.levels[g.num].completed));
       startLevelByIndex(idx >= 0 ? idx : 0);
     };
     document.getElementById('btn-reset-progress').onclick = () => {
       if (confirm('Deseja zerar os dados locais deste navegador?')) {
-        store = { studentName: '', studentClass: '', levels: {} };
+        store = { studentName: '', studentClass: '', levels: {}, skipped: {} };
         saveLocalStore();
         document.getElementById('modal-report').style.display = 'none';
         showMap();

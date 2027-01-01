@@ -199,7 +199,8 @@
 
             <div class="panel-footer">
               <button class="btn btn-ghost btn-sm" id="btn-hint" title="Usar dica fica registrado no boletim">💡 Dica</button>
-              <button class="btn btn-ghost btn-sm" id="btn-restart-level">↺ Reiniciar (novos dados)</button>
+              <button class="btn btn-ghost btn-sm" id="btn-restart-level">↺ Reiniciar</button>
+              <button class="btn btn-ghost btn-sm btn-skip" id="btn-skip-level" title="Pular este jogo por enquanto — você poderá fazê-lo ao final do roteiro">⏭️ Pular</button>
             </div>
           </aside>
         </div>
@@ -333,6 +334,25 @@
             <button class="btn btn-ghost btn-sm" id="btn-reset-progress">🔄 Zerar Dados Locais</button>
           </div>
           <div id="copy-status" class="copy-status"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Route Finish / Pending Games Modal -->
+    <div id="modal-finish-route" class="modal-backdrop" style="display:none;">
+      <div class="modal-card modal-finish">
+        <div class="modal-header">
+          <h2 id="finish-route-title">🏁 Fim do Roteiro</h2>
+          <button class="icon-btn" id="btn-close-finish-route">✕</button>
+        </div>
+        <div class="modal-body">
+          <div id="finish-route-summary" class="finish-summary-box"></div>
+          <div id="finish-pending-section" style="display:none;">
+            <p class="finish-pending-intro" id="finish-pending-intro"></p>
+            <div id="finish-pending-list" class="pending-list"></div>
+          </div>
+          <div id="finish-confirmed-msg" class="feedback success" style="display:none;margin-bottom:14px;"></div>
+          <div class="finish-actions" id="finish-route-actions"></div>
         </div>
       </div>
     </div>
