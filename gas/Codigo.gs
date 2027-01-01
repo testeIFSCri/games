@@ -227,12 +227,12 @@ function lerConfiguracoes_(ss) {
 function parseDataBrasilia_(str) {
   const s = String(str || "").trim();
   if (!s) return null;
-  // Aceita "YYYY-MM-DD HH:MM" ou "DD/MM/YYYY HH:MM"
-  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+  // Aceita "YYYY-MM-DD HH:MM" ou "DD/MM/YYYY HH:MM" (mesmo com prefixos "De: " / "Até: ")
+  let m = s.match(/(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
   if (m) {
     return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] || 0), Number(m[5] || 0), Number(m[6] || 0));
   }
-  m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+  m = s.match(/(\d{2})\/(\d{2})\/(\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
   if (m) {
     return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(m[4] || 0), Number(m[5] || 0), Number(m[6] || 0));
   }
